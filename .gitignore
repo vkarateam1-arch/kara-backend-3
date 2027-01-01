@@ -1,0 +1,5 @@
+backend/data/
+backend/public/
+backend/__pycache__/
+*.pem
+__pycache__/
