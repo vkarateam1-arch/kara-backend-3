@@ -1,0 +1,47 @@
+name: Publish signed pool mirror
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and validate current Pages pool
+        env:
+          PAGES_BASE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          mkdir site
+          curl -fsSL --retry 5 "$PAGES_BASE/pool.json" -o site/pool.json
+          curl -fsSL --retry 5 "$PAGES_BASE/pool.sig" -o site/pool.sig
+          python3 - <<'PY'
+          import json, time
+          with open("site/pool.json", encoding="utf-8") as f:
+              d = json.load(f)
+          if not d.get("servers"):
+              raise SystemExit("pool is empty")
+          if int(d.get("valid_until", 0)) <= int(time.time()):
+              raise SystemExit("pool is expired")
+          print("validated", len(d["servers"]), "servers")
+          PY
+
+      - name: Publish mirror branch
+        env:
+          REPOSITORY: ${{ github.repository }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config --global user.name "saeedvpn-mirror"
+          git config --global user.email "saeedvpn-mirror@users.noreply.github.com"
+          cd site
+          git init -b mirror
+          git add pool.json pool.sig
+          git commit -m "Update signed pool mirror"
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${REPOSITORY}.git"
+          git push -f origin mirror
